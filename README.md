@@ -47,11 +47,27 @@ This documentation follows the module’s academic requirements for transparency
 
 The project is compiled to **WebAssembly** using the POP build environment.
 
-To compile the program:
+The recorded sound assets are included in `resources/`. Compile the program with:
 
 ```bash
-/opt/pop/bin/build-wasm.sh src/main.c src/grid.c src/particle.c src/physics.c src/render.c src/ui.c
+/opt/pop/bin/build-wasm.sh src/main.c src/grid.c src/particle.c src/physics.c \
+  src/render.c src/ui.c src/game.c src/level.c src/audio.c \
+  --preload-file resources/audio/sfx_sand.wav \
+  --preload-file resources/audio/sfx_water.wav \
+  --preload-file resources/audio/sfx_water_drip.wav \
+  --preload-file resources/audio/sfx_stone.wav \
+  --preload-file resources/audio/sfx_fire_loop.ogg \
+  --preload-file resources/audio/sfx_wood_place.wav \
+  --preload-file resources/audio/sfx_wood_burn.wav \
+  --preload-file resources/audio/sfx_acid.wav \
+  --preload-file resources/audio/sfx_oil.wav \
+  --preload-file resources/audio/sfx_steam.wav \
+  --preload-file resources/audio/sfx_lava_loop.ogg \
+  --preload-file resources/audio/sfx_gunpowder_explode.wav \
+  --preload-file resources/audio/sfx_ice.wav
 ```
+
+Sound source notes are documented in `AUDIO_ASSETS.md`.
 
 This command generates an **`out/` directory** containing:
 
@@ -113,6 +129,11 @@ Where **XXXXX** is the allocated port number.
 | 4                  | Fire                      |
 | 5                  | Wood                      |
 | 6                  | Acid                      |
+| 7                  | Oil                       |
+| 8                  | Steam                     |
+| 9                  | Lava                      |
+| G                  | Gunpowder                 |
+| I                  | Ice                       |
 | 0                  | Eraser                    |
 | Space              | Pause / Resume simulation |
 | C                  | Clear grid                |
@@ -159,8 +180,44 @@ These behaviours are implemented inside **`physics.c`**.
 ### Acid
 
 * Flows like a liquid
-* Dissolves nearby particles except stone
+* Reacts differently with each material
 * Gradually disappears after reacting
+
+### Oil
+
+* Flows like a liquid
+* Floats above water
+* Ignites quickly and spreads fire
+
+### Steam
+
+* Forms when water is heated by fire or lava
+* Rises quickly with random drift
+* Dissipates into the air after a short time
+
+### Lava
+
+* Moves more slowly than water
+* Burns nearby flammable materials
+* Solidifies into stone when touching water
+
+### Gunpowder
+
+* Falls like a granular solid
+* Explodes when heated or ignited
+* Triggers short fire-chain reactions
+
+### Ice
+
+* Remains static like a solid barrier
+* Melts near heat sources
+* Slowly freezes touching water
+
+### Heat Reactions
+
+* Water can turn into steam near fire or lava
+* Lava cools into stone when it touches water or ice
+* Ice melts near nearby heat sources
 
 ---
 
@@ -178,6 +235,9 @@ The project follows a **modular architecture**, where responsibilities are separ
 | `physics.c`  | Simulation behaviour and particle interactions |
 | `render.c`   | Rendering particles using Raylib               |
 | `ui.c`       | Keyboard and mouse input handling              |
+| `game.c`     | Screen flow, challenge mode, and HUD logic     |
+| `level.c`    | Challenge level layouts and win conditions     |
+| `audio.c`    | Recorded sound loading, loop control, playback |
 
 ---
 
@@ -383,19 +443,84 @@ The current frame rate is displayed using **Raylib’s `GetFPS()` function** for
 
 Below is an example screenshot of the particle simulation running in the browser.
 
-![PixelFlow Simulation](resources/Simulation_Preview.png)
+![PixelFlow Simulation](resources/images/Simulation_Preview.png)
 
 ---
 
-# Possible Future Improvements
+# Improvements for Demo 2
 
-Several advanced features could be implemented to further extend the simulation:
+For Demo 2, the project was extended from a basic particle sandbox into a more complete interactive application with improved structure, gameplay systems, and simulation depth.
 
-* Temperature and heat transfer system allowing particles to influence neighbouring materials
-* Additional particle types such as oil, lava, or explosive materials
-* Particle Sound Effects - Add sound effects for interactions between particles.
-* Larger simulation grids with optimisation techniques for improved performance
-* Saving and loading sandbox states
-* Improved user interface with adjustable brush sizes and particle menus
+**1. Added a game layer around the simulation**
 
-These improvements would increase both the realism and complexity of the particle system while exploring more advanced programming concepts.
+* Implemented a main menu
+* Added level selection
+* Added challenge mode
+* Added win and fail screens
+* Added retry / next level flow
+* Added star-based level scoring
+
+**2. Introduced structured level design**
+
+* Created multiple challenge levels
+* Each level has its own:
+    * layout
+    * objectives
+    * timer
+    * allowed particle types
+    * completion rules
+* Added logic to detect when a level has stabilised before checking win/fail conditions
+
+**3. Expanded the particle system**
+
+* Added new particle types:
+    * Oil
+    * Steam
+    * Lava
+    * Gunpowder
+    * Ice
+
+**4. Improved physics and interactions**
+
+* Reworked the physics update into a cleaner dispatch-table style system
+* Added more advanced interactions, including:
+    * water turning to steam near heat
+    * oil floating and igniting
+    * lava reacting with water and solidifying
+    * gunpowder fuse and chain explosions
+    * ice melting and freezing behaviour
+    * improved acid reactions with materials
+
+**5. Added an audio system**
+
+* Implemented a dedicated audio module
+* Added placement sounds
+* Added reaction/explosion sounds
+* Added looping ambience for effects such as fire and lava
+* Integrated sound triggers into gameplay and simulation events
+
+**6. Improved UI and usability**
+
+* Added improved HUD elements for challenge mode
+* Added better particle labels
+* Added improved controls and keybindings
+* Added packaged fonts
+* Improved interface layout to make the program easier to use and demonstrate
+
+**7. Reorganised assets and project files**
+
+* Reorganised resources into clearer folders such as:
+    * images
+    * audio
+    * fonts
+* Updated related paths and documentation
+
+**8. Better alignment with marking criteria**
+
+These changes improve the project in the areas the assessment values most:
+
+* stronger interactivity
+* more advanced rendering and behaviour
+* clearer code structure and formatting
+* better demonstration of problem solving
+* better evidence of understanding of functions, structs, pointers, modular design, and more advanced C concepts.

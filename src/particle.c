@@ -10,14 +10,18 @@ Particle createParticle(ParticleType type) {
     particle.type = type;
     particle.colorVariant = getColorVariant();
     particle.lifetime = 0;
-    
-    // Set initial lifetime for fire and smoke
+
+    // Set initial lifetime for transient or delayed particles.
     if (type == PARTICLE_FIRE) {
-        particle.lifetime = 30 + (rand() % 30);
+        particle.lifetime = 35 + (rand() % 35);
     } else if (type == PARTICLE_SMOKE) {
-        particle.lifetime = 60 + (rand() % 60);
+        particle.lifetime = 50 + (rand() % 50);
+    } else if (type == PARTICLE_STEAM) {
+        particle.lifetime = 35 + (rand() % 25);
+    } else if (type == PARTICLE_LAVA) {
+        particle.lifetime = 2 + (rand() % 2);
     }
-    
+
     return particle;
 }
 

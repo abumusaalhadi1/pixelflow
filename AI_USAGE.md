@@ -11,3 +11,6 @@ All final code was reviewed, edited, and fully understood by me before submissio
 
 External code usage:
 - I did not copy any third-party code snippets into this project beyond the provided module template and standard Raylib usage.
+
+External media assets:
+- Open-licensed sound recordings were added to `resources/` and documented in `AUDIO_ASSETS.md`.

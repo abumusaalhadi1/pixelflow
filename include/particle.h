@@ -14,7 +14,13 @@ typedef enum {
     PARTICLE_FIRE,
     PARTICLE_SMOKE,
     PARTICLE_WOOD,
-    PARTICLE_ACID
+    PARTICLE_ACID,
+    PARTICLE_OIL,
+    PARTICLE_STEAM,
+    PARTICLE_LAVA,
+    PARTICLE_GUNPOWDER,
+    PARTICLE_ICE,
+    PARTICLE_COUNT
 } ParticleType;
 
 /*
@@ -23,7 +29,7 @@ typedef enum {
 typedef struct {
     ParticleType type;
     uint8_t colorVariant;  // 0-15 for color variation
-    uint8_t lifetime;      // For fire/smoke
+    uint8_t lifetime;      // For transient particles and delayed movement
 } Particle;
 
 /*

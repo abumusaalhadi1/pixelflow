@@ -3,6 +3,39 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+#include "../include/audio.h"
+
+typedef void (*UpdateFunc)(Grid *, int, int, bool[GRID_HEIGHT][GRID_WIDTH]);
+
+static void updateSand(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateWater(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateFire(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateSmoke(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateAcid(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateOil(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateSteam(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateLava(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateGunpowder(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void updateIce(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static void explodeGunpowder(Grid *grid, int centerX, int centerY, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+static bool igniteGunpowderFuse(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]);
+
+static const UpdateFunc updateFunctions[PARTICLE_COUNT] = {
+    [PARTICLE_EMPTY] = NULL,
+    [PARTICLE_SAND] = updateSand,
+    [PARTICLE_WATER] = updateWater,
+    [PARTICLE_STONE] = NULL,
+    [PARTICLE_FIRE] = updateFire,
+    [PARTICLE_SMOKE] = updateSmoke,
+    [PARTICLE_WOOD] = NULL,
+    [PARTICLE_ACID] = updateAcid,
+    [PARTICLE_OIL] = updateOil,
+    [PARTICLE_STEAM] = updateSteam,
+    [PARTICLE_LAVA] = updateLava,
+    [PARTICLE_GUNPOWDER] = updateGunpowder,
+    [PARTICLE_ICE] = updateIce
+};
+
 /*
  * markUpdated flags a cell as handled only when inside grid bounds.
  */
@@ -15,15 +48,78 @@ static void markUpdated(const Grid *grid, bool updated[GRID_HEIGHT][GRID_WIDTH],
 }
 
 /*
+ * replaceParticle writes a fresh particle value into one grid cell.
+ */
+static void replaceParticle(Grid *grid, int x, int y, ParticleType type, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    if (!inBounds(grid, x, y)) {
+        return;
+    }
+
+    if (type == PARTICLE_EMPTY) {
+        setParticle(grid, x, y, createEmptyParticle());
+    } else {
+        setParticle(grid, x, y, createParticle(type));
+    }
+
+    markUpdated(grid, updated, x, y);
+}
+
+/*
+ * isFlammable returns true for materials that can ignite.
+ */
+static bool isFlammable(ParticleType type) {
+    return type == PARTICLE_WOOD || type == PARTICLE_OIL || type == PARTICLE_GUNPOWDER;
+}
+
+/*
+ * hasIgnitionSourceNearby checks for fire or lava within a square radius.
+ */
+static bool hasIgnitionSourceNearby(const Grid *grid, int x, int y, int radius) {
+    int dx;
+    int dy;
+
+    for (dy = -radius; dy <= radius; dy++) {
+        for (dx = -radius; dx <= radius; dx++) {
+            Particle neighbour;
+
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+
+            if (!inBounds(grid, x + dx, y + dy)) {
+                continue;
+            }
+
+            neighbour = getParticle(grid, x + dx, y + dy);
+            if (neighbour.type == PARTICLE_FIRE || neighbour.type == PARTICLE_LAVA) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/*
  * tryMoveParticle moves a particle when the destination is empty.
  */
-static bool tryMoveParticle(Grid *grid, int fromX, int fromY, int toX, int toY, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+static bool tryMoveParticle(
+    Grid *grid,
+    int fromX,
+    int fromY,
+    int toX,
+    int toY,
+    bool updated[GRID_HEIGHT][GRID_WIDTH]
+) {
+    Particle destination;
+    Particle source;
+
     if (!inBounds(grid, toX, toY) || !inBounds(grid, fromX, fromY)) {
         return false;
     }
 
-    Particle destination = getParticle(grid, toX, toY);
-    Particle source = getParticle(grid, fromX, fromY);
+    destination = getParticle(grid, toX, toY);
+    source = getParticle(grid, fromX, fromY);
 
     if (destination.type != PARTICLE_EMPTY) {
         return false;
@@ -31,20 +127,32 @@ static bool tryMoveParticle(Grid *grid, int fromX, int fromY, int toX, int toY, 
 
     setParticle(grid, toX, toY, source);
     setParticle(grid, fromX, fromY, createEmptyParticle());
+    recordParticleMotion(source.type, toX - fromX, toY - fromY);
     markUpdated(grid, updated, toX, toY);
     return true;
 }
 
 /*
- * tryDissolveWithAcid applies acid reaction with a delay for better visuals.
+ * tryDissolveWithAcid applies material-specific acid reactions.
  */
-static bool tryDissolveWithAcid(Grid *grid, int acidX, int acidY, int targetX, int targetY, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+static bool tryDissolveWithAcid(
+    Grid *grid,
+    int acidX,
+    int acidY,
+    int targetX,
+    int targetY,
+    bool updated[GRID_HEIGHT][GRID_WIDTH]
+) {
+    Particle acid;
+    Particle target;
+    int reactionChance;
+
     if (!inBounds(grid, acidX, acidY) || !inBounds(grid, targetX, targetY)) {
         return false;
     }
 
-    Particle acid = getParticle(grid, acidX, acidY);
-    Particle target = getParticle(grid, targetX, targetY);
+    acid = getParticle(grid, acidX, acidY);
+    target = getParticle(grid, targetX, targetY);
 
     if (acid.type != PARTICLE_ACID) {
         return false;
@@ -54,262 +162,617 @@ static bool tryDissolveWithAcid(Grid *grid, int acidX, int acidY, int targetX, i
         return false;
     }
 
-    // Don't dissolve every frame. This makes contact look gradual.
-    if (rand() % 100 >= 35) {
+    reactionChance = 24;
+
+    if (target.type == PARTICLE_WOOD) {
+        reactionChance = 45;
+    } else if (target.type == PARTICLE_STONE) {
+        reactionChance = 10;
+    } else if (target.type == PARTICLE_WATER) {
+        reactionChance = 18;
+    } else if (target.type == PARTICLE_OIL) {
+        reactionChance = 28;
+    } else if (target.type == PARTICLE_ICE) {
+        reactionChance = 50;
+    } else if (target.type == PARTICLE_GUNPOWDER) {
+        reactionChance = 40;
+    }
+
+    if ((rand() % 100) >= reactionChance) {
         return false;
     }
 
-    // Brief smoke gives visual feedback that a dissolve happened.
-    if (rand() % 4 == 0) {
-        setParticle(grid, targetX, targetY, createParticle(PARTICLE_SMOKE));
+    if (target.type == PARTICLE_STONE) {
+        replaceParticle(grid, targetX, targetY, PARTICLE_SMOKE, updated);
+    } else if (target.type == PARTICLE_WATER || target.type == PARTICLE_ICE) {
+        replaceParticle(grid, targetX, targetY, PARTICLE_STEAM, updated);
+    } else if (target.type == PARTICLE_OIL) {
+        replaceParticle(grid, targetX, targetY, PARTICLE_FIRE, updated);
+        playParticleReactionSound(AUDIO_EVENT_OIL_IGNITE, 1);
+    } else if (target.type == PARTICLE_GUNPOWDER) {
+        igniteGunpowderFuse(grid, targetX, targetY, updated);
+    } else if ((rand() % 3) == 0) {
+        replaceParticle(grid, targetX, targetY, PARTICLE_SMOKE, updated);
     } else {
-        setParticle(grid, targetX, targetY, createEmptyParticle());
+        replaceParticle(grid, targetX, targetY, PARTICLE_EMPTY, updated);
     }
-    markUpdated(grid, updated, targetX, targetY);
+
+    if ((rand() % 100) < 12) {
+        replaceParticle(grid, acidX, acidY, PARTICLE_EMPTY, updated);
+    }
+
+    playParticleReactionSound(AUDIO_EVENT_ACID_DISSOLVE, 1);
     return true;
 }
 
 /*
- * trySwapParticle swaps source with destination if destination is lighter.
+ * trySwapParticle handles density-based swaps and acid reactions.
  */
-static bool trySwapParticle(Grid *grid, int fromX, int fromY, int toX, int toY, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+static bool trySwapParticle(
+    Grid *grid,
+    int fromX,
+    int fromY,
+    int toX,
+    int toY,
+    bool updated[GRID_HEIGHT][GRID_WIDTH]
+) {
+    Particle destination;
+    Particle source;
+
     if (!inBounds(grid, toX, toY) || !inBounds(grid, fromX, fromY)) {
         return false;
     }
 
-    Particle destination = getParticle(grid, toX, toY);
-    Particle source = getParticle(grid, fromX, fromY);
+    destination = getParticle(grid, toX, toY);
+    source = getParticle(grid, fromX, fromY);
 
-    // Only allow sand to swap with water (sand is denser)
-    if (source.type == PARTICLE_SAND && destination.type == PARTICLE_WATER) {
-        // Swap particles
+    if (source.type == PARTICLE_SAND &&
+        (destination.type == PARTICLE_WATER || destination.type == PARTICLE_OIL)) {
         setParticle(grid, toX, toY, source);
         setParticle(grid, fromX, fromY, destination);
+        recordParticleMotion(source.type, toX - fromX, toY - fromY);
+        recordParticleMotion(destination.type, fromX - toX, fromY - toY);
         markUpdated(grid, updated, toX, toY);
         markUpdated(grid, updated, fromX, fromY);
         return true;
     }
-    
-    // Acid dissolves other particles gradually.
+
+    if (source.type == PARTICLE_WATER && destination.type == PARTICLE_OIL) {
+        setParticle(grid, toX, toY, source);
+        setParticle(grid, fromX, fromY, destination);
+        recordParticleMotion(source.type, toX - fromX, toY - fromY);
+        recordParticleMotion(destination.type, fromX - toX, fromY - toY);
+        markUpdated(grid, updated, toX, toY);
+        markUpdated(grid, updated, fromX, fromY);
+        return true;
+    }
+
+    if (source.type == PARTICLE_OIL && destination.type == PARTICLE_WATER) {
+        setParticle(grid, toX, toY, source);
+        setParticle(grid, fromX, fromY, destination);
+        recordParticleMotion(source.type, toX - fromX, toY - fromY);
+        recordParticleMotion(destination.type, fromX - toX, fromY - toY);
+        markUpdated(grid, updated, toX, toY);
+        markUpdated(grid, updated, fromX, fromY);
+        return true;
+    }
+
     if (source.type == PARTICLE_ACID) {
         return tryDissolveWithAcid(grid, fromX, fromY, toX, toY, updated);
     }
-    
-    // Fire burns wood
-    if (source.type == PARTICLE_FIRE && destination.type == PARTICLE_WOOD) {
-        // Convert wood to fire with some randomness
-        if (rand() % 10 < 2) {
-            setParticle(grid, toX, toY, createParticle(PARTICLE_FIRE));
-            markUpdated(grid, updated, toX, toY);
+
+    return false;
+}
+
+static bool igniteGunpowderFuse(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle gunpowder;
+
+    if (!inBounds(grid, x, y)) {
+        return false;
+    }
+
+    gunpowder = getParticle(grid, x, y);
+    if (gunpowder.type != PARTICLE_GUNPOWDER) {
+        return false;
+    }
+
+    if (gunpowder.lifetime == 0) {
+        gunpowder.lifetime = 6 + (rand() % 8);
+        setParticle(grid, x, y, gunpowder);
+        playParticleReactionSound(AUDIO_EVENT_GUNPOWDER_FUSE, 1);
+    }
+
+    markUpdated(grid, updated, x, y);
+    return true;
+}
+
+/*
+ * explodeGunpowder creates a local blast that spreads fire.
+ */
+static void explodeGunpowder(Grid *grid, int centerX, int centerY, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    int dx;
+    int dy;
+    const int radius = 4;
+
+    playParticleReactionSound(AUDIO_EVENT_GUNPOWDER_EXPLOSION, 3);
+
+    for (dy = -radius; dy <= radius; dy++) {
+        for (dx = -radius; dx <= radius; dx++) {
+            Particle target;
+            int targetX = centerX + dx;
+            int targetY = centerY + dy;
+
+            if (!inBounds(grid, targetX, targetY)) {
+                continue;
+            }
+
+            if ((dx * dx) + (dy * dy) > radius * radius) {
+                continue;
+            }
+
+            target = getParticle(grid, targetX, targetY);
+
+            if (target.type == PARTICLE_STONE) {
+                continue;
+            }
+
+            if (target.type == PARTICLE_WATER || target.type == PARTICLE_ICE) {
+                replaceParticle(grid, targetX, targetY, PARTICLE_STEAM, updated);
+                continue;
+            }
+
+            if (target.type == PARTICLE_GUNPOWDER && !(targetX == centerX && targetY == centerY)) {
+                igniteGunpowderFuse(grid, targetX, targetY, updated);
+                continue;
+            }
+
+            if (target.type == PARTICLE_EMPTY) {
+                if ((rand() % 100) < 60) {
+                    replaceParticle(grid, targetX, targetY, PARTICLE_FIRE, updated);
+                }
+                continue;
+            }
+
+            replaceParticle(grid, targetX, targetY, PARTICLE_FIRE, updated);
         }
-        return true;
+    }
+
+    replaceParticle(grid, centerX, centerY, PARTICLE_FIRE, updated);
+}
+
+/*
+ * updateSand applies sand movement rules for one cell.
+ */
+static void updateSand(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    int direction;
+
+    if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    if (trySwapParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
+    if (trySwapParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x - direction, y + 1, updated)) {
+        return;
+    }
+
+    trySwapParticle(grid, x, y, x - direction, y + 1, updated);
+}
+
+/*
+ * updateWater applies water movement and steam generation.
+ */
+static void updateWater(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    int direction;
+    static const int offsetX[4] = {0, 1, 0, -1};
+    static const int offsetY[4] = {-1, 0, 1, 0};
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        Particle neighbour = getParticle(grid, x + offsetX[i], y + offsetY[i]);
+        if (neighbour.type == PARTICLE_FIRE || neighbour.type == PARTICLE_LAVA) {
+            replaceParticle(grid, x, y, PARTICLE_STEAM, updated);
+            playParticleReactionSound(AUDIO_EVENT_STEAM_RELEASE, 1);
+            if (neighbour.type == PARTICLE_FIRE && (rand() % 100) < 30) {
+                replaceParticle(grid, x + offsetX[i], y + offsetY[i], PARTICLE_SMOKE, updated);
+            }
+            return;
+        }
+    }
+
+    if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    if (trySwapParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
+    if (trySwapParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x - direction, y + 1, updated)) {
+        return;
+    }
+
+    trySwapParticle(grid, x, y, x - direction, y + 1, updated);
+}
+
+/*
+ * updateOil applies oil movement and buoyancy over water.
+ */
+static void updateOil(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    int direction;
+
+    if (trySwapParticle(grid, x, y, x, y - 1, updated)) {
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (trySwapParticle(grid, x, y, x + direction, y - 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
+    tryMoveParticle(grid, x, y, x - direction, y + 1, updated);
+}
+
+/*
+ * updateSteam applies fast upward gas movement and lets steam dissipate fully.
+ */
+static void updateSteam(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle steam = getParticle(grid, x, y);
+    int direction;
+
+    if (steam.lifetime > 0) {
+        steam.lifetime--;
+        setParticle(grid, x, y, steam);
+    } else {
+        replaceParticle(grid, x, y, PARTICLE_EMPTY, updated);
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x, y - 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y - 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
+        return;
+    }
+
+    tryMoveParticle(grid, x, y, x - direction, y - 1, updated);
+}
+
+/*
+ * updateFire applies upward fire motion and local ignition.
+ */
+static void updateFire(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle fire = getParticle(grid, x, y);
+    int dx;
+    int dy;
+    int direction;
+
+    if (fire.lifetime > 0) {
+        fire.lifetime--;
+    } else {
+        replaceParticle(grid, x, y, PARTICLE_SMOKE, updated);
+        return;
+    }
+
+    setParticle(grid, x, y, fire);
+
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            Particle neighbour;
+            int neighbourX = x + dx;
+            int neighbourY = y + dy;
+
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+
+            if (!inBounds(grid, neighbourX, neighbourY)) {
+                continue;
+            }
+
+            neighbour = getParticle(grid, neighbourX, neighbourY);
+            if (neighbour.type == PARTICLE_EMPTY) {
+                continue;
+            }
+
+            if (neighbour.type == PARTICLE_WATER || neighbour.type == PARTICLE_ICE) {
+                if ((rand() % 100) < 18) {
+                    replaceParticle(grid, neighbourX, neighbourY, PARTICLE_STEAM, updated);
+                    playParticleReactionSound(AUDIO_EVENT_STEAM_RELEASE, 1);
+                }
+                continue;
+            }
+
+            if (neighbour.type == PARTICLE_GUNPOWDER && (rand() % 100) < 60) {
+                igniteGunpowderFuse(grid, neighbourX, neighbourY, updated);
+                continue;
+            }
+
+            if (neighbour.type == PARTICLE_WOOD) {
+                if (dx == 0 && dy == -1 && (rand() % 10) < 2) {
+                    replaceParticle(grid, neighbourX, neighbourY, PARTICLE_FIRE, updated);
+                    playParticleReactionSound(AUDIO_EVENT_WOOD_IGNITE, 1);
+                }
+                continue;
+            }
+
+            if (neighbour.type == PARTICLE_OIL && (rand() % 100) < 25) {
+                replaceParticle(grid, neighbourX, neighbourY, PARTICLE_FIRE, updated);
+                playParticleReactionSound(AUDIO_EVENT_OIL_IGNITE, 1);
+                continue;
+            }
+        }
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x, y - 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y - 1, updated)) {
+        return;
+    }
+
+    if ((rand() % 100) < 6) {
+        replaceParticle(grid, x, y, PARTICLE_SMOKE, updated);
+    }
+}
+
+/*
+ * updateSmoke applies smoke movement rules.
+ */
+static void updateSmoke(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle smoke = getParticle(grid, x, y);
+    int direction;
+
+    if (smoke.lifetime > 0) {
+        smoke.lifetime--;
+        setParticle(grid, x, y, smoke);
+    } else {
+        replaceParticle(grid, x, y, PARTICLE_EMPTY, updated);
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x, y - 1, updated)) {
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
+        return;
+    }
+
+    tryMoveParticle(grid, x, y, x + direction, y - 1, updated);
+}
+
+/*
+ * trySolidifyLava checks for water contact and cools lava into stone.
+ */
+static bool trySolidifyLava(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    static const int offsetX[4] = {0, 1, 0, -1};
+    static const int offsetY[4] = {-1, 0, 1, 0};
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        Particle neighbour = getParticle(grid, x + offsetX[i], y + offsetY[i]);
+        if (neighbour.type == PARTICLE_WATER || neighbour.type == PARTICLE_ICE) {
+            replaceParticle(grid, x + offsetX[i], y + offsetY[i], PARTICLE_STEAM, updated);
+            replaceParticle(grid, x, y, PARTICLE_STONE, updated);
+            playParticleReactionSound(AUDIO_EVENT_STEAM_RELEASE, 1);
+            return true;
+        }
     }
 
     return false;
 }
 
 /*
- * updateSand applies sand movement rules for one cell.
- * Sand sinks through water (density simulation).
+ * updateLava applies slow liquid movement and direct ignition reactions.
  */
-static void updateSand(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+static void updateLava(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle lava = getParticle(grid, x, y);
+    int dx;
+    int dy;
     int direction;
 
-    // Try to move down into water or empty
+    if (trySolidifyLava(grid, x, y, updated)) {
+        return;
+    }
+
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            Particle neighbour;
+
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+
+            neighbour = getParticle(grid, x + dx, y + dy);
+            if (neighbour.type == PARTICLE_EMPTY) {
+                continue;
+            }
+
+            if (isFlammable(neighbour.type) && (rand() % 100) < 45) {
+                if (neighbour.type == PARTICLE_GUNPOWDER) {
+                    igniteGunpowderFuse(grid, x + dx, y + dy, updated);
+                } else {
+                    replaceParticle(grid, x + dx, y + dy, PARTICLE_FIRE, updated);
+                }
+                if (neighbour.type == PARTICLE_WOOD) {
+                    playParticleReactionSound(AUDIO_EVENT_WOOD_IGNITE, 1);
+                } else if (neighbour.type == PARTICLE_OIL) {
+                    playParticleReactionSound(AUDIO_EVENT_OIL_IGNITE, 1);
+                }
+            }
+        }
+    }
+
+    if (lava.lifetime > 0) {
+        lava.lifetime--;
+        setParticle(grid, x, y, lava);
+        return;
+    }
+
+    lava.lifetime = 2 + (rand() % 2);
+    setParticle(grid, x, y, lava);
+
     if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
         return;
     }
-    
-    // Try to swap with water (sand sinks)
-    if (trySwapParticle(grid, x, y, x, y + 1, updated)) {
-        return;
-    }
 
-    // Try to move diagonally
     direction = (rand() % 2 == 0) ? -1 : 1;
     if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
         return;
     }
-    
-    // Try diagonal swap with water
-    if (trySwapParticle(grid, x, y, x + direction, y + 1, updated)) {
+
+    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
         return;
     }
 
-    // Try other diagonal
+    tryMoveParticle(grid, x, y, x - direction, y, updated);
+}
+
+/*
+ * updateGunpowder applies granular motion and explosive ignition.
+ */
+static void updateGunpowder(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    Particle gunpowder = getParticle(grid, x, y);
+    int direction;
+
+    if (gunpowder.lifetime > 0) {
+        if (gunpowder.lifetime == 1) {
+            explodeGunpowder(grid, x, y, updated);
+            return;
+        }
+
+        gunpowder.lifetime--;
+        setParticle(grid, x, y, gunpowder);
+        markUpdated(grid, updated, x, y);
+
+        if ((gunpowder.lifetime % 3) == 0) {
+            playParticleReactionSound(AUDIO_EVENT_GUNPOWDER_FUSE, 1);
+        }
+        return;
+    }
+
+    if (hasIgnitionSourceNearby(grid, x, y, 1)) {
+        igniteGunpowderFuse(grid, x, y, updated);
+        return;
+    }
+
+    if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
+        return;
+    }
+
+    direction = (rand() % 2 == 0) ? -1 : 1;
+    if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
+        return;
+    }
+
     tryMoveParticle(grid, x, y, x - direction, y + 1, updated);
 }
 
 /*
- * updateWater applies water movement rules for one cell.
- * Water flows down and sideways through other water.
- */
-static void updateWater(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
-    int direction;
-    bool sandAbove = false;
-
-    if (inBounds(grid, x, y - 1)) {
-        Particle above = getParticle(grid, x, y - 1);
-        sandAbove = (above.type == PARTICLE_SAND);
-    }
-
-    // Give sand-above interactions priority to avoid water and sand
-    // both falling in the same simulation step.
-    if (!sandAbove) {
-        // Try to move down
-        if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
-            return;
-        }
-    }
-
-    // Try to move sideways (water flows through water)
-    direction = (rand() % 2 == 0) ? -1 : 1;
-    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
-        return;
-    }
-    
-    if (!sandAbove) {
-        // Try to move sideways down (diagonal)
-        if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
-            return;
-        }
-
-        // Try other diagonal
-        tryMoveParticle(grid, x, y, x - direction, y + 1, updated);
-    }
-}
-
-/*
- * updateFire applies fire movement rules.
- * Fire rises, flickers, and has limited lifetime.
- */
-static void updateFire(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
-    // Only decrement lifetime occasionally to prevent issues
-    if (rand() % 10 == 0) {
-        Particle fire = getParticle(grid, x, y);
-        if (fire.lifetime > 0) {
-            fire.lifetime--;
-            if (fire.lifetime <= 0) {
-                // Turn into smoke
-                setParticle(grid, x, y, createParticle(PARTICLE_SMOKE));
-                markUpdated(grid, updated, x, y);
-                return;
-            }
-            setParticle(grid, x, y, fire);
-        }
-    }
-    
-    // Fire can burn wood above it
-    Particle above = getParticle(grid, x, y - 1);
-    if (above.type == PARTICLE_WOOD && rand() % 10 < 2) {
-        setParticle(grid, x, y - 1, createParticle(PARTICLE_FIRE));
-        markUpdated(grid, updated, x, y - 1);
-    }
-    
-    // Try to move up (fire rises)
-    int direction = (rand() % 2 == 0) ? -1 : 1;
-    if (tryMoveParticle(grid, x, y, x, y - 1, updated)) {
-        return;
-    }
-    
-    // Try diagonal up
-    if (tryMoveParticle(grid, x, y, x + direction, y - 1, updated)) {
-        return;
-    }
-    
-    // Flicker - create smoke occasionally
-    if (rand() % 30 < 1) {
-        setParticle(grid, x, y, createParticle(PARTICLE_SMOKE));
-        markUpdated(grid, updated, x, y);
-    }
-}
-
-/*
- * updateSmoke applies smoke movement rules.
- * Smoke rises and slowly dissipates.
- */
-static void updateSmoke(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
-    // Only decrement lifetime occasionally
-    if (rand() % 10 == 0) {
-        Particle smoke = getParticle(grid, x, y);
-        if (smoke.lifetime > 0) {
-            smoke.lifetime--;
-            if (smoke.lifetime <= 0) {
-                // Dissipate
-                setParticle(grid, x, y, createEmptyParticle());
-                markUpdated(grid, updated, x, y);
-                return;
-            }
-            setParticle(grid, x, y, smoke);
-        }
-    }
-    
-    // Try to move up
-    if (tryMoveParticle(grid, x, y, x, y - 1, updated)) {
-        return;
-    }
-    
-    // Try sideways movement
-    int direction = (rand() % 2 == 0) ? -1 : 1;
-    if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
-        return;
-    }
-    
-    // Try diagonal up
-    tryMoveParticle(grid, x, y, x + direction, y - 1, updated);
-}
-
-/*
- * updateAcid applies acid movement rules.
- * Acid flows down and destroys other particles on contact.
+ * updateAcid applies downward flow and material-specific corrosion.
  */
 static void updateAcid(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
     int direction;
-    Particle above;
 
-    // Keep acid in place while it corrodes stone/wood directly above.
-    if (inBounds(grid, x, y - 1)) {
-        above = getParticle(grid, x, y - 1);
-        if (above.type == PARTICLE_STONE || above.type == PARTICLE_WOOD) {
-            trySwapParticle(grid, x, y, x, y - 1, updated);
-            return;
-        }
-    }
-    
-    // Try to move down
     if (tryMoveParticle(grid, x, y, x, y + 1, updated)) {
         return;
     }
-    
-    // Try to destroy below
+
     if (trySwapParticle(grid, x, y, x, y + 1, updated)) {
         return;
     }
 
-    // Try sideways movement
     direction = (rand() % 2 == 0) ? -1 : 1;
     if (tryMoveParticle(grid, x, y, x + direction, y, updated)) {
         return;
     }
-    
-    // Try diagonal down
+
+    if (trySwapParticle(grid, x, y, x + direction, y, updated)) {
+        return;
+    }
+
     if (tryMoveParticle(grid, x, y, x + direction, y + 1, updated)) {
         return;
     }
 
-    // If movement is blocked, react with nearby particles.
-    if (trySwapParticle(grid, x, y, x, y - 1, updated)) {
+    if (trySwapParticle(grid, x, y, x + direction, y + 1, updated)) {
         return;
     }
-    if (trySwapParticle(grid, x, y, x + direction, y, updated)) {
-        return;
-    }
+
     trySwapParticle(grid, x, y, x - direction, y, updated);
 }
 
 /*
+ * updateIce keeps ice static while slowly freezing adjacent water.
+ */
+static void updateIce(Grid *grid, int x, int y, bool updated[GRID_HEIGHT][GRID_WIDTH]) {
+    static const int offsetX[4] = {0, 1, 0, -1};
+    static const int offsetY[4] = {-1, 0, 1, 0};
+    int i;
+
+    if (hasIgnitionSourceNearby(grid, x, y, 2)) {
+        replaceParticle(grid, x, y, PARTICLE_WATER, updated);
+        playParticleReactionSound(AUDIO_EVENT_ICE_MELT, 1);
+        return;
+    }
+
+    for (i = 0; i < 4; i++) {
+        Particle neighbour = getParticle(grid, x + offsetX[i], y + offsetY[i]);
+        if (neighbour.type == PARTICLE_WATER && (rand() % 100) < 4) {
+            replaceParticle(grid, x + offsetX[i], y + offsetY[i], PARTICLE_ICE, updated);
+        }
+    }
+}
+
+/*
  * updatePhysics applies one simulation step to the whole grid.
- * Optimized to skip empty cells early.
+ * Uses a dispatch table instead of a long if/else chain.
  */
 void updatePhysics(Grid *grid) {
     bool updated[GRID_HEIGHT][GRID_WIDTH] = { false };
@@ -318,33 +781,25 @@ void updatePhysics(Grid *grid) {
 
     for (y = grid->height - 1; y >= 0; y--) {
         for (x = 0; x < grid->width; x++) {
-            // Get particle once and check if empty first
-            Particle current = grid->cells[y][x];
-            
-            // Skip empty cells early - huge performance win
-            if (current.type == PARTICLE_EMPTY) {
-                continue;
-            }
-            
-            // Skip already updated cells
+            Particle current;
+            UpdateFunc updater;
+
             if (updated[y][x]) {
                 continue;
             }
 
-            if (current.type == PARTICLE_STONE || current.type == PARTICLE_WOOD) {
+            current = grid->cells[y][x];
+            if (current.type == PARTICLE_EMPTY) {
                 continue;
             }
 
-            if (current.type == PARTICLE_SAND) {
-                updateSand(grid, x, y, updated);
-            } else if (current.type == PARTICLE_WATER) {
-                updateWater(grid, x, y, updated);
-            } else if (current.type == PARTICLE_FIRE) {
-                updateFire(grid, x, y, updated);
-            } else if (current.type == PARTICLE_SMOKE) {
-                updateSmoke(grid, x, y, updated);
-            } else if (current.type == PARTICLE_ACID) {
-                updateAcid(grid, x, y, updated);
+            if (current.type >= PARTICLE_COUNT) {
+                continue;
+            }
+
+            updater = updateFunctions[current.type];
+            if (updater != NULL) {
+                updater(grid, x, y, updated);
             }
         }
     }
