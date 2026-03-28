@@ -423,6 +423,7 @@ These are **generated build artifacts and should not be edited manually**.
 
 The full pipeline for running the simulation in the browser is:
 
+```text
 C Source Files (.c + .h)
         ↓
 Emscripten Compiler
