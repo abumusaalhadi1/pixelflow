@@ -25,11 +25,11 @@ These rule-based interactions allow complex dynamic patterns to emerge naturally
 
 This project was developed as part of the **Principle of Programming** module to demonstrate:
 
-* structured programming
-* modular design
-* abstraction
-* state management
-* real-time simulation techniques
+* Structured programming
+* Modular design
+* Abstraction
+* State management
+* Real-time simulation techniques
 
 ---
 
@@ -37,7 +37,7 @@ This project was developed as part of the **Principle of Programming** module to
 
 All use of AI tools and external assistance is documented in:
 
-[AI_USAGE.md](AI_USAGE.md)
+[docs/AI_USAGE.md](docs/AI_USAGE.md)
 
 This documentation follows the module’s academic requirements for transparency in AI usage.
 
@@ -67,7 +67,7 @@ The recorded sound assets are included in `resources/`. Compile the program with
   --preload-file resources/audio/sfx_ice.wav
 ```
 
-Sound source notes are documented in `AUDIO_ASSETS.md`.
+Sound source notes are documented in `docs/AUDIO_ASSETS.md`.
 
 This command generates an **`out/` directory** containing:
 
@@ -87,9 +87,9 @@ Run:
 /opt/pop/bin/allocate_port.sh
 ```
 
-After allocation, open a **new terminal session** so the environment variable updates correctly.
+After allocation, need to open a **new terminal session** so the environment variable updates correctly.
 
-You can verify the port using:
+The port can be verified using:
 
 ```bash
 echo $MY_PORT
@@ -121,6 +121,8 @@ Where **XXXXX** is the allocated port number.
 
 # Simulation Controls
 
+### Sandbox Mode Controls
+
 | Key                | Function                  |
 | ------------------ | ------------------------- |
 | 1                  | Sand                      |
@@ -139,6 +141,19 @@ Where **XXXXX** is the allocated port number.
 | C                  | Clear grid                |
 | Left Mouse Button  | Paint particles           |
 | Right Mouse Button | Erase particles           |
+
+### Challenge Mode Controls
+
+| Key                | Function                              |
+| ------------------ | ------------------------------------- |
+| 1-9, G, I          | Select an allowed particle            |
+| 0                  | Eraser                                |
+| Space              | Pause / Resume challenge              |
+| R                  | Restart current level                 |
+| Esc                | Return to level selection             |
+| Left Mouse Button  | Paint editable cells below the HUD    |
+| Right Mouse Button | Erase editable cells below the HUD    |
+| Toolbar Buttons    | Select allowed particles from the HUD |
 
 ---
 
@@ -359,10 +374,12 @@ Example:
 
 Markdown files are used for project documentation, including:
 
-* build instructions
-* project description
-* simulation controls
-* technical explanations
+* Build instructions
+* Project description
+* Simulation controls
+* Technical explanations
+
+Supporting documentation is stored in `docs/`, while `README.md` remains at the repository root as the main project entry point.
 
 They render cleanly on platforms such as GitHub.
 
@@ -431,9 +448,9 @@ The simulation runs at a **fixed frame rate** using Raylib’s `SetTargetFPS()` 
 
 Maintaining a stable frame rate ensures that:
 
-* particle movement remains consistent
-* simulation speed does not vary between systems
-* rendering and physics updates stay synchronized
+* Particle movement remains consistent
+* Simulation speed does not vary between systems
+* Rendering and physics updates stay synchronized
 
 The current frame rate is displayed using **Raylib’s `GetFPS()` function** for performance monitoring.
 
@@ -441,9 +458,25 @@ The current frame rate is displayed using **Raylib’s `GetFPS()` function** for
 
 # Simulation Preview
 
-Below is an example screenshot of the particle simulation running in the browser.
+Below are example screenshots of the project interface and gameplay modes running in the browser.
 
-![PixelFlow Simulation](resources/images/Simulation_Preview.png)
+### Menu Page
+
+![Menu Page](resources/images/Menu%20Page.png)
+
+[Open image](resources/images/Menu%20Page.png)
+
+### Sandbox Mode
+
+![Sandbox Mode](resources/images/Sandbox%20Mode.png)
+
+[Open image](resources/images/Sandbox%20Mode.png)
+
+### Challenge Mode
+
+![Challenge Mode](resources/images/Challange%20Mode.png)
+
+[Open image](resources/images/Challange%20Mode.png)
 
 ---
 

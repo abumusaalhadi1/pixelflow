@@ -15,13 +15,19 @@ static const GridRect LEVEL_TWO_WOOD_PLANK = {40, 58, 80, 5};
 static const GridRect LEVEL_THREE_CUP_WALLS = {110, 82, 26, 25};
 static const GridRect LEVEL_THREE_CUP = {113, 86, 20, 18};
 static const GridRect LEVEL_THREE_SOURCE_LEFT_WALL = {10, 28, 3, 28};
-static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL = {40, 28, 3, 14};
+static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL_UPPER = {40, 28, 3, 12};
+static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL_LOWER = {40, 47, 3, 9};
 static const GridRect LEVEL_THREE_SOURCE_FLOOR = {10, 53, 33, 3};
 static const GridRect LEVEL_THREE_SOURCE_WATER = {13, 31, 27, 21};
-static const GridRect LEVEL_THREE_BARRIER = {40, 42, 9, 11};
-static const GridRect LEVEL_THREE_CHANNEL = {43, 53, 76, 3};
+static const GridRect LEVEL_THREE_BARRIER = {43, 40, 9, 7};
+static const GridRect LEVEL_THREE_CHANNEL = {43, 50, 76, 3};
 static const GridRect LEVEL_FOUR_CUP = {64, 90, 24, 15};
-static const GridRect LEVEL_FOUR_GUNPOWDER_SHELF = {48, 55, 12, 3};
+static const GridRect LEVEL_FOUR_FUSE_SHELF = {48, 55, 14, 3};
+static const GridRect LEVEL_FOUR_FUSE = {50, 52, 10, 3};
+static const GridRect LEVEL_FOUR_BLAST_SHELF = {60, 59, 18, 3};
+static const GridRect LEVEL_FOUR_BLAST_CHARGE = {62, 56, 14, 3};
+static const GridRect LEVEL_FOUR_WOOD_PLATFORM = {60, 52, 48, 4};
+static const GridRect LEVEL_FOUR_SAND = {63, 42, 42, 10};
 static const GridRect LEVEL_FIVE_WATER_ZONE = {13, 18, 24, 20};
 static const GridRect LEVEL_FIVE_SAND_ZONE = {123, 18, 24, 20};
 static const GridRect LEVEL_FIVE_FIRE_ZONE = {18, 78, 26, 14};
@@ -61,16 +67,15 @@ static const LevelDef levels[LEVEL_COUNT] = {
     },
     {
         3,
-        "Acid Path",
+        "Fire Path",
         "Medium",
-        "Use acid to clear the barrier, then guide water into the cup.",
+        "Burn the wooden barrier, then guide water into the cup.",
         0,
         {
-            [PARTICLE_ACID] = 240,
-            [PARTICLE_WATER] = 900,
+            [PARTICLE_FIRE] = 600,
             [PARTICLE_STONE] = 180
         },
-        {PARTICLE_ACID, PARTICLE_WATER, PARTICLE_STONE, PARTICLE_EMPTY, PARTICLE_EMPTY, PARTICLE_EMPTY}
+        {PARTICLE_FIRE, PARTICLE_STONE, PARTICLE_EMPTY, PARTICLE_EMPTY, PARTICLE_EMPTY, PARTICLE_EMPTY}
     },
     {
         4,
@@ -215,7 +220,8 @@ static void setupLevelThree(Grid *grid) {
         3,
         PARTICLE_STONE);
     fillRect(grid, LEVEL_THREE_SOURCE_LEFT_WALL, PARTICLE_STONE);
-    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL, PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL_UPPER, PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL_LOWER, PARTICLE_STONE);
     fillRect(grid, LEVEL_THREE_SOURCE_FLOOR, PARTICLE_STONE);
     fillRect(grid, LEVEL_THREE_SOURCE_WATER, PARTICLE_WATER);
     fillRect(grid, LEVEL_THREE_BARRIER, PARTICLE_WOOD);
@@ -227,10 +233,12 @@ static void setupLevelThree(Grid *grid) {
  */
 static void setupLevelFour(Grid *grid) {
     buildCup(grid, 61, 86, 30, 21, 3, PARTICLE_STONE);
-    fillRect(grid, LEVEL_FOUR_GUNPOWDER_SHELF, PARTICLE_STONE);
-    fillRect(grid, (GridRect){50, 52, 10, 3}, PARTICLE_GUNPOWDER);
-    fillRect(grid, (GridRect){60, 52, 48, 4}, PARTICLE_WOOD);
-    fillRect(grid, (GridRect){63, 42, 42, 10}, PARTICLE_SAND);
+    fillRect(grid, LEVEL_FOUR_FUSE_SHELF, PARTICLE_STONE);
+    fillRect(grid, LEVEL_FOUR_FUSE, PARTICLE_GUNPOWDER);
+    fillRect(grid, LEVEL_FOUR_BLAST_SHELF, PARTICLE_STONE);
+    fillRect(grid, LEVEL_FOUR_BLAST_CHARGE, PARTICLE_GUNPOWDER);
+    fillRect(grid, LEVEL_FOUR_WOOD_PLATFORM, PARTICLE_WOOD);
+    fillRect(grid, LEVEL_FOUR_SAND, PARTICLE_SAND);
 }
 
 /*
