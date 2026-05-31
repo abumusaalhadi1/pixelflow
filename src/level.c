@@ -14,28 +14,42 @@ static const GridRect LEVEL_ONE_CUP = {61, 82, 26, 23};
 static const GridRect LEVEL_TWO_WOOD_PLANK = {40, 58, 80, 5};
 static const GridRect LEVEL_THREE_CUP_WALLS = {110, 82, 26, 25};
 static const GridRect LEVEL_THREE_CUP = {113, 86, 20, 18};
-static const GridRect LEVEL_THREE_SOURCE_LEFT_WALL = {10, 28, 3, 28};
-static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL_UPPER = {40, 28, 3, 12};
-static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL_LOWER = {40, 47, 3, 9};
-static const GridRect LEVEL_THREE_SOURCE_FLOOR = {10, 53, 33, 3};
-static const GridRect LEVEL_THREE_SOURCE_WATER = {13, 31, 27, 21};
-static const GridRect LEVEL_THREE_BARRIER = {43, 40, 9, 7};
-static const GridRect LEVEL_THREE_CHANNEL = {43, 50, 76, 3};
+
+/* Water source container: left wall, right wall (full), floor — gap left open at bottom center */
+static const GridRect LEVEL_THREE_SOURCE_LEFT_WALL  = {10, 28, 3, 34};   /* left wall to floor */
+static const GridRect LEVEL_THREE_SOURCE_RIGHT_WALL = {40, 28, 3, 34};   /* right wall to floor */
+static const GridRect LEVEL_THREE_SOURCE_ROOF       = {10, 28, 33, 3};   /* top cap */
+static const GridRect LEVEL_THREE_SOURCE_FLOOR_L    = {10, 59, 10, 3};   /* floor left of gap */
+static const GridRect LEVEL_THREE_SOURCE_FLOOR_R    = {33, 59, 10, 3};   /* floor right of gap */
+/* Wood plank plugging the bottom gap (fire burns this to release water) */
+static const GridRect LEVEL_THREE_WOOD_PLUG         = {20, 59, 13, 3};
+static const GridRect LEVEL_THREE_SOURCE_WATER      = {13, 31, 27, 27};  /* water inside container */
+/* Stone channel below the container guiding water right — intentionally short (gap ~20 cells wide) */
+static const GridRect LEVEL_THREE_CHANNEL_LEFT      = {13, 68, 47, 3};   /* left part of channel floor */
+static const GridRect LEVEL_THREE_CHANNEL_WALL_L    = {13, 62, 3, 8};    /* left channel wall */
+/* Gap from x=60 to x=79 — player must bridge this */
+static const GridRect LEVEL_THREE_CHANNEL_RIGHT     = {80, 68, 33, 3};   /* right part of channel floor */
+static const GridRect LEVEL_THREE_CHANNEL_WALL_R    = {110, 65, 3, 5};   /* right channel wall leading to cup */
 static const GridRect LEVEL_FOUR_CUP = {64, 90, 24, 15};
 static const GridRect LEVEL_FOUR_FUSE_SHELF = {48, 55, 14, 3};
 static const GridRect LEVEL_FOUR_FUSE = {50, 52, 10, 3};
 static const GridRect LEVEL_FOUR_BLAST_SHELF = {60, 59, 18, 3};
 static const GridRect LEVEL_FOUR_BLAST_CHARGE = {62, 56, 14, 3};
 static const GridRect LEVEL_FOUR_WOOD_PLATFORM = {60, 52, 48, 4};
-static const GridRect LEVEL_FOUR_SAND = {63, 42, 42, 10};
-static const GridRect LEVEL_FIVE_WATER_ZONE = {13, 18, 24, 20};
-static const GridRect LEVEL_FIVE_SAND_ZONE = {123, 18, 24, 20};
+/* Sand hill with wide stable base — triangle shape avoids spawn-time avalanche */
+static const GridRect LEVEL_FOUR_SAND_BASE   = {55, 49, 58, 3};  /* wide base row */
+static const GridRect LEVEL_FOUR_SAND_MID    = {60, 45, 48, 4};  /* middle rows */
+static const GridRect LEVEL_FOUR_SAND_TOP    = {63, 42, 42, 3};  /* top rows */
+/* Stone wall separating sand source from cup — forces chain reaction route */
+static const GridRect LEVEL_FOUR_BLOCKER_WALL = {60, 62, 3, 35}; /* vertical wall left of cup */
+static const GridRect LEVEL_FIVE_WATER_ZONE = {13, 26, 24, 18};
+static const GridRect LEVEL_FIVE_SAND_ZONE = {123, 26, 24, 18};
 static const GridRect LEVEL_FIVE_FIRE_ZONE = {18, 78, 26, 14};
 static const GridRect LEVEL_FIVE_ACID_ZONE = {117, 76, 20, 16};
 static const int LEVEL_TWO_BURN_GOAL = 380;
 static const int LEVEL_THREE_WATER_GOAL = 90;
 static const int LEVEL_THREE_MIN_STONE = 150;
-static const int LEVEL_FOUR_SAND_GOAL = 90;
+static const int LEVEL_FOUR_SAND_GOAL = 120;
 static const int LEVEL_FIVE_WATER_GOAL = 90;
 static const int LEVEL_FIVE_SAND_GOAL = 90;
 static const int LEVEL_FIVE_FIRE_GOAL = 300;
@@ -208,9 +222,13 @@ static void setupLevelTwo(Grid *grid) {
 }
 
 /*
- * setupLevelThree creates the acid barrier puzzle.
+ * setupLevelThree creates the fire-path puzzle.
+ * The water source has a bottom gap plugged by wood; fire burns the plug,
+ * releasing water into the channel below. The channel has an intentional gap
+ * that the player must bridge with stone to reach the cup.
  */
 static void setupLevelThree(Grid *grid) {
+    /* Destination cup (right side) */
     buildCup(
         grid,
         LEVEL_THREE_CUP_WALLS.x,
@@ -219,26 +237,45 @@ static void setupLevelThree(Grid *grid) {
         LEVEL_THREE_CUP_WALLS.height,
         3,
         PARTICLE_STONE);
-    fillRect(grid, LEVEL_THREE_SOURCE_LEFT_WALL, PARTICLE_STONE);
-    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL_UPPER, PARTICLE_STONE);
-    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL_LOWER, PARTICLE_STONE);
-    fillRect(grid, LEVEL_THREE_SOURCE_FLOOR, PARTICLE_STONE);
+
+    /* Water source container walls */
+    fillRect(grid, LEVEL_THREE_SOURCE_LEFT_WALL,  PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_RIGHT_WALL, PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_ROOF,       PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_FLOOR_L,    PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_SOURCE_FLOOR_R,    PARTICLE_STONE);
+
+    /* Wood plug at bottom gap — fire burns this to release water */
+    fillRect(grid, LEVEL_THREE_WOOD_PLUG, PARTICLE_WOOD);
+
+    /* Water inside the container */
     fillRect(grid, LEVEL_THREE_SOURCE_WATER, PARTICLE_WATER);
-    fillRect(grid, LEVEL_THREE_BARRIER, PARTICLE_WOOD);
-    fillRect(grid, LEVEL_THREE_CHANNEL, PARTICLE_STONE);
+
+    /* Channel floor (two halves with a gap the player must bridge) */
+    fillRect(grid, LEVEL_THREE_CHANNEL_WALL_L,  PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_CHANNEL_LEFT,    PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_CHANNEL_RIGHT,   PARTICLE_STONE);
+    fillRect(grid, LEVEL_THREE_CHANNEL_WALL_R,  PARTICLE_STONE);
 }
 
 /*
  * setupLevelFour creates the chain-reaction puzzle.
+ * Sand is shaped into a stable wide-base hill to prevent spawn-time avalanche.
+ * A stone wall blocks direct sand-to-cup access; the only path is via the
+ * gunpowder explosion clearing the wood platform.
  */
 static void setupLevelFour(Grid *grid) {
     buildCup(grid, 61, 86, 30, 21, 3, PARTICLE_STONE);
-    fillRect(grid, LEVEL_FOUR_FUSE_SHELF, PARTICLE_STONE);
-    fillRect(grid, LEVEL_FOUR_FUSE, PARTICLE_GUNPOWDER);
-    fillRect(grid, LEVEL_FOUR_BLAST_SHELF, PARTICLE_STONE);
-    fillRect(grid, LEVEL_FOUR_BLAST_CHARGE, PARTICLE_GUNPOWDER);
+    fillRect(grid, LEVEL_FOUR_FUSE_SHELF,    PARTICLE_STONE);
+    fillRect(grid, LEVEL_FOUR_FUSE,          PARTICLE_GUNPOWDER);
+    fillRect(grid, LEVEL_FOUR_BLAST_SHELF,   PARTICLE_STONE);
+    fillRect(grid, LEVEL_FOUR_BLAST_CHARGE,  PARTICLE_GUNPOWDER);
     fillRect(grid, LEVEL_FOUR_WOOD_PLATFORM, PARTICLE_WOOD);
-    fillRect(grid, LEVEL_FOUR_SAND, PARTICLE_SAND);
+    fillRect(grid, LEVEL_FOUR_SAND_BASE, PARTICLE_SAND);
+    fillRect(grid, LEVEL_FOUR_SAND_MID,  PARTICLE_SAND);
+    fillRect(grid, LEVEL_FOUR_SAND_TOP,  PARTICLE_SAND);
+    /* Stone wall — blocks direct drop into cup, forces chain reaction */
+    fillRect(grid, LEVEL_FOUR_BLOCKER_WALL, PARTICLE_STONE);
 }
 
 /*
@@ -248,10 +285,10 @@ static void setupLevelFive(Grid *grid) {
     fillRect(grid, (GridRect){78, 0, 4, 120}, PARTICLE_STONE);
     fillRect(grid, (GridRect){0, 58, 160, 4}, PARTICLE_STONE);
 
-    buildCup(grid, 10, 14, 30, 28, 3, PARTICLE_STONE);
-    buildCup(grid, 120, 14, 30, 28, 3, PARTICLE_STONE);
+    buildCup(grid, 10, 22, 30, 28, 3, PARTICLE_STONE);
+    buildCup(grid, 120, 22, 30, 28, 3, PARTICLE_STONE);
     fillRect(grid, (GridRect){18, 78, 26, 14}, PARTICLE_WOOD);
-    fillRect(grid, (GridRect){117, 76, 20, 16}, PARTICLE_WOOD);
+    fillRect(grid, (GridRect){117, 76, 20, 16}, PARTICLE_STONE);
 }
 
 /*
@@ -327,7 +364,7 @@ static void evaluateLevelFive(const Grid *grid, int elapsedFrames, LevelProgress
     int sandCount = countParticlesInRect(grid, LEVEL_FIVE_SAND_ZONE, PARTICLE_SAND);
     int woodRemaining = countParticlesInRect(grid, LEVEL_FIVE_FIRE_ZONE, PARTICLE_WOOD);
     int woodBurned = (LEVEL_FIVE_FIRE_ZONE.width * LEVEL_FIVE_FIRE_ZONE.height) - woodRemaining;
-    int clearedCells = countNonParticlesInRect(grid, LEVEL_FIVE_ACID_ZONE, PARTICLE_WOOD);
+    int clearedCells = countNonParticlesInRect(grid, LEVEL_FIVE_ACID_ZONE, PARTICLE_STONE);
     int zonesComplete = 0;
 
     if (waterCount >= LEVEL_FIVE_WATER_GOAL) {

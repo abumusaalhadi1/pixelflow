@@ -2,12 +2,12 @@
 
 I developed this project using the provided POP Raylib starter template.
 
-I used Generative AI tools (ChatGPT) in an assistive role for:
-- debugging support
-- refactoring suggestions
-- documentation drafting
+I used Generative AI tools in an assistive role for:
+- Drafting and structuring project documentation
+- Assisting with debugging and refactoring
+- Providing ideas for solving creative and technical problem
 
-All code was written, reviewed, edited, and fully understood by me before submission.
+All code was written, reviewed, edited, and fully understood by me before submission. I ensured that any suggestions provided by AI tools were critically evaluated before being applied.
 
 External code usage:
 - I did not copy any third-party code snippets into this project beyond the provided module template and standard Raylib usage.
